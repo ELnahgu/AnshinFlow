@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Anshin Flow</title>
+    <style>
+        :root { --accent: #1DB954; --bg: #121212; }
+        body { font-family: sans-serif; background: var(--bg); color: white; margin: 0; padding: 15px; }
+        .header { background: var(--bg); padding-bottom: 15px; border-bottom: 1px solid #333; position: sticky; top: 0; z-index: 100; }
+        h2 { color: var(--accent); }
+        button { background: #333; border: 1px solid #444; padding: 12px; border-radius: 10px; color: white; font-weight: bold; }
+        input[type="text"] { width: 100%; padding: 15px; border-radius: 10px; border: none; background: #222; color: white; margin-top: 10px; box-sizing: border-box; }
+        #list { list-style: none; padding: 0; margin-top: 15px; padding-bottom: 140px; }
+        li { padding: 15px; background: #1a1a1a; margin-bottom: 8px; border-radius: 12px; font-size: 14px; cursor: pointer; border: 1px solid transparent; }
+        .active { border-color: var(--accent); color: var(--accent); background: #1a251a; }
+        .player-bar { position: fixed; bottom: 0; left: 0; width: 100%; background: #111; padding: 15px; border-top: 1px solid #333; box-sizing: border-box; }
+        audio { width: 100%; height: 50px; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h2>Anshin Flow</h2>
+    <div style="display: flex; gap: 10px;">
+        <button onclick="document.getElementById('folderInput').click()">📂 Carpeta</button>
+        <button id="shuffleBtn" onclick="toggleShuffle()">🔀 Aleatorio: OFF</button>
+    </div>
+    <input type="file" id="folderInput" webkitdirectory directory multiple style="display:none">
+    <input type="text" id="searchInput" placeholder="Buscar..." onkeyup="filterSongs()">
+</div>
+
+<ul id="list"></ul>
+
+<div class="player-bar">
+    <div id="currentTitle" style="font-size: 12px; margin-bottom: 8px; color: #1DB954;">Elige música...</div>
+    <audio id="audioPlayer" controls playsinline></audio>
+</div>
+
+<script>
+    const audio = document.getElementById('audioPlayer');
+    const folderInput = document.getElementById('folderInput');
+    const listDisplay = document.getElementById('list');
+    const currentTitle = document.getElementById('currentTitle');
+    
+    let allSongs = [];
+    let filteredSongs = [];
+    let currentIndex = 0;
+    let isShuffle = false;
+
+    folderInput.addEventListener('change', function(e) {
+        const files = Array.from(e.target.files);
+        // Filtrado estricto
+        allSongs = files.filter(f => f.name.toLowerCase().endsWith('.opus'));
+        filteredSongs = [...allSongs];
+        renderList();
+    });
+
+    function renderList() {
+        listDisplay.innerHTML = "";
+        filteredSongs.forEach((song, index) => {
+            const li = document.createElement('li');
+            li.id = "song-" + index;
+            li.textContent = song.name.replace('.opus', '');
+            li.onclick = () => playSong(index);
+            listDisplay.appendChild(li);
+        });
+    }
+
+    function filterSongs() {
+        const query = document.getElementById('searchInput').value.toLowerCase();
+        filteredSongs = allSongs.filter(s => s.name.toLowerCase().includes(query));
+        renderList();
+    }
+
+    function toggleShuffle() {
+        isShuffle = !isShuffle;
+        document.getElementById('shuffleBtn').textContent = isShuffle ? "🔀 Aleatorio: ON" : "🔀 Aleatorio: OFF";
+    }
+
+    function playSong(index) {
+        currentIndex = index;
+        const songFile = filteredSongs[index];
+
+        // --- MÉTODO COMPATIBLE CON ANDROID CHROME ---
+        // Forzamos el tipo MIME a 'audio/ogg; codecs=opus'
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const blob = new Blob([e.target.result], { type: 'audio/ogg; codecs=opus' });
+            const url = URL.createObjectURL(blob);
+            
+            audio.src = url;
+            audio.load(); // Forzar carga
+            audio.play().catch(err => {
+                console.log("Auto-play bloqueado, requiere toque.");
+            });
+        };
+        reader.readAsArrayBuffer(songFile); // Leemos como binario puro
+        
+        currentTitle.textContent = "🎵 " + songFile.name;
+
+        // Actualizar interfaz
+        document.querySelectorAll('li').forEach(li => li.classList.remove('active'));
+        document.getElementById("song-" + index).classList.add('active');
+
+        // Controles de segundo plano
+        if ('mediaSession' in navigator) {
+            navigator.mediaSession.metadata = new MediaMetadata({
+                title: songFile.name.replace('.opus', ''),
+                artist: 'Anshin Flow'
+            });
+            navigator.mediaSession.setActionHandler('nexttrack', nextTrack);
+            navigator.mediaSession.setActionHandler('previoustrack', prevTrack);
+        }
+    }
+
+    function nextTrack() {
+        let next = isShuffle ? Math.floor(Math.random() * filteredSongs.length) : (currentIndex + 1) % filteredSongs.length;
+        playSong(next);
+    }
+
+    function prevTrack() {
+        let prev = (currentIndex - 1 + filteredSongs.length) % filteredSongs.length;
+        playSong(prev);
+    }
+
+    audio.onended = nextTrack;
+</script>
+</body>
+</html>
